@@ -1,0 +1,900 @@
+// ════════════════════════════════════════════════════════════════════════════
+//  NeoBank X — Prisma schema
+//  Local-only digital-banking data model. All data is simulated/seeded.
+//  Money is stored as Decimal(14,2) in INR. Timestamps are UTC.
+// ════════════════════════════════════════════════════════════════════════════
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ──────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  SUPPORT_AGENT
+  OPERATIONS
+  FRAUD_ANALYST
+  ADMIN
+}
+
+enum UserStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  BLOCKED
+  DORMANT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+  UNSPECIFIED
+}
+
+enum RiskProfile {
+  CONSERVATIVE
+  MODERATE
+  AGGRESSIVE
+}
+
+enum KycStatus {
+  PENDING
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum KycDocType {
+  AADHAAR
+  PAN
+  SELFIE
+  ADDRESS_PROOF
+}
+
+enum AccountType {
+  SAVINGS
+  CURRENT
+  SALARY
+  JOINT
+}
+
+enum AccountStatus {
+  ACTIVE
+  FROZEN
+  DORMANT
+  CLOSED
+}
+
+enum TransactionType {
+  CREDIT
+  DEBIT
+  TRANSFER
+  REFUND
+  REVERSAL
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REVERSED
+}
+
+enum TransactionChannel {
+  UPI
+  NEFT
+  IMPS
+  RTGS
+  CARD
+  ATM
+  CASH
+  INTERNAL
+  AUTO_DEBIT
+  INTEREST
+}
+
+enum TransactionCategory {
+  INCOME
+  FOOD
+  SHOPPING
+  TRAVEL
+  UTILITIES
+  ENTERTAINMENT
+  INVESTMENTS
+  HEALTHCARE
+  EDUCATION
+  RENT
+  EMI
+  TRANSFER
+  CASH
+  OTHERS
+}
+
+enum UpiRequestStatus {
+  PENDING
+  PAID
+  DECLINED
+  EXPIRED
+}
+
+enum SplitStatus {
+  PENDING
+  SETTLED
+  CANCELLED
+}
+
+enum BeneficiaryType {
+  BANK_ACCOUNT
+  UPI
+  SELF
+}
+
+enum CardType {
+  DEBIT
+  CREDIT
+  VIRTUAL
+}
+
+enum CardNetwork {
+  VISA
+  MASTERCARD
+  RUPAY
+}
+
+enum CardStatus {
+  ACTIVE
+  FROZEN
+  BLOCKED
+  EXPIRED
+}
+
+enum InvestmentType {
+  MUTUAL_FUND
+  SIP
+  STOCK
+  FIXED_DEPOSIT
+}
+
+enum SipFrequency {
+  WEEKLY
+  MONTHLY
+  QUARTERLY
+}
+
+enum InvestmentStatus {
+  ACTIVE
+  MATURED
+  REDEEMED
+  PAUSED
+}
+
+enum LoanType {
+  PERSONAL
+  HOME
+  VEHICLE
+  EDUCATION
+}
+
+enum LoanStatus {
+  PENDING
+  ACTIVE
+  CLOSED
+  DEFAULTED
+}
+
+enum EmiStatus {
+  UPCOMING
+  DUE
+  PAID
+  OVERDUE
+}
+
+enum NotificationType {
+  TRANSACTION
+  SECURITY
+  PROMOTION
+  REMINDER
+  REWARD
+  SYSTEM
+}
+
+enum NotificationChannel {
+  PUSH
+  IN_APP
+  EMAIL
+  SMS
+}
+
+enum FraudRule {
+  HIGH_AMOUNT
+  NEW_DEVICE
+  NEW_LOCATION
+  VELOCITY
+  ODD_HOUR
+  INTERNATIONAL
+  BLACKLISTED_BENEFICIARY
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum FraudStatus {
+  OPEN
+  INVESTIGATING
+  CONFIRMED
+  FALSE_POSITIVE
+  RESOLVED
+}
+
+enum TicketStatus {
+  OPEN
+  PENDING
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketCategory {
+  TRANSACTION
+  CARD
+  LOAN
+  KYC
+  ACCOUNT
+  FRAUD
+  GENERAL
+}
+
+enum SenderType {
+  CUSTOMER
+  AGENT
+  SYSTEM
+}
+
+enum MembershipTier {
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum RewardType {
+  EARNED
+  REDEEMED
+  CASHBACK
+  REFERRAL
+  EXPIRED
+  ADJUSTMENT
+}
+
+enum ReferralStatus {
+  PENDING
+  COMPLETED
+  EXPIRED
+}
+
+enum DevicePlatform {
+  IOS
+  ANDROID
+  WEB
+}
+
+// ─── Core: User & identity ──────────────────────────────────────────────────
+
+model User {
+  id            String     @id @default(uuid())
+  email         String     @unique
+  phone         String     @unique
+  passwordHash  String
+  role          UserRole   @default(CUSTOMER)
+  status        UserStatus @default(PENDING)
+
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime?
+  gender        Gender     @default(UNSPECIFIED)
+  avatarUrl     String?
+
+  // Profile
+  occupation        String?
+  employerName      String?
+  annualIncome      Decimal?     @db.Decimal(14, 2)
+  riskProfile       RiskProfile  @default(MODERATE)
+  profileCompletion Int          @default(20) // percent 0-100
+
+  // Address (denormalized — a customer has one primary address)
+  addressLine1  String?
+  addressLine2  String?
+  city          String?
+  state         String?
+  pincode       String?
+  country       String   @default("India")
+
+  // Security
+  mpinHash          String?
+  biometricEnabled  Boolean   @default(false)
+  twoFactorEnabled  Boolean   @default(false)
+  lastLoginAt       DateTime?
+  failedLoginCount  Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  kycRecords     KycRecord[]
+  accounts       Account[]      @relation("AccountOwner")
+  jointAccounts  AccountHolder[]
+  beneficiaries  Beneficiary[]
+  cards          Card[]
+  investments    Investment[]
+  loans          Loan[]
+  notifications  Notification[]
+  fraudAlerts    FraudAlert[]
+  tickets        SupportTicket[] @relation("TicketOwner")
+  assignedTickets SupportTicket[] @relation("TicketAgent")
+  rewardAccount  RewardAccount?
+  budgets        Budget[]
+  devices        Device[]
+  sessions       Session[]
+  auditLogs      AuditLog[]
+  moneyRequestsFrom MoneyRequest[] @relation("RequestFrom")
+  referralsMade  Referral[]     @relation("Referrer")
+  referralsGot   Referral[]     @relation("Referee")
+
+  @@index([role])
+  @@index([status])
+  @@index([city])
+  @@map("users")
+}
+
+model KycRecord {
+  id           String     @id @default(uuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  docType      KycDocType
+  docNumber    String? // masked aadhaar / PAN
+  documentUrl  String? // mock file path
+  status       KycStatus  @default(PENDING)
+  livenessScore Float?    // 0..1 liveness simulation
+  rejectionReason String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  submittedAt  DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([userId, docType])
+  @@index([status])
+  @@map("kyc_records")
+}
+
+// ─── Accounts ───────────────────────────────────────────────────────────────
+
+model Account {
+  id            String        @id @default(uuid())
+  accountNumber String        @unique // 12-digit
+  ifsc          String        @default("NEOB0000001")
+  ownerId       String
+  owner         User          @relation("AccountOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  type          AccountType
+  status        AccountStatus @default(ACTIVE)
+  currency      String        @default("INR")
+  balance       Decimal       @db.Decimal(14, 2) @default(0)
+  availableBalance Decimal    @db.Decimal(14, 2) @default(0)
+  isPrimary     Boolean       @default(false)
+  nickname      String?
+  openedAt      DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  holders       AccountHolder[]
+  transactions  Transaction[]
+  cards         Card[]
+
+  @@index([ownerId])
+  @@index([type])
+  @@index([status])
+  @@map("accounts")
+}
+
+// Join table for JOINT accounts (many users <-> one account)
+model AccountHolder {
+  id        String  @id @default(uuid())
+  accountId String
+  account   Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isPrimary Boolean @default(false)
+
+  @@unique([accountId, userId])
+  @@map("account_holders")
+}
+
+// ─── Beneficiaries ──────────────────────────────────────────────────────────
+
+model Beneficiary {
+  id            String          @id @default(uuid())
+  userId        String
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name          String
+  type          BeneficiaryType
+  accountNumber String?
+  ifsc          String?
+  upiId         String?
+  bankName      String?
+  nickname      String?
+  isFavorite    Boolean         @default(false)
+  isVerified    Boolean         @default(false)
+  verifiedAt    DateTime?
+  createdAt     DateTime        @default(now())
+
+  @@index([userId])
+  @@index([userId, isFavorite])
+  @@map("beneficiaries")
+}
+
+// ─── Transactions (canonical ledger) ────────────────────────────────────────
+
+model Transaction {
+  id            String              @id @default(uuid())
+  reference     String              @unique // e.g. TXN + 14 chars (UTR/RRN style)
+  accountId     String
+  account       Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  type          TransactionType
+  status        TransactionStatus   @default(SUCCESS)
+  channel       TransactionChannel
+  category      TransactionCategory @default(OTHERS)
+
+  amount        Decimal             @db.Decimal(14, 2)
+  runningBalance Decimal?           @db.Decimal(14, 2)
+  currency      String              @default("INR")
+
+  description   String
+  merchantName  String?
+  merchantCategory String?
+
+  // Counterparty (for transfers / UPI)
+  counterpartyName    String?
+  counterpartyAccount String?
+  counterpartyUpiId   String?
+
+  // Transfer/reversal linkage (self relation)
+  relatedTransactionId String?      @unique
+  relatedTransaction   Transaction? @relation("TxnRelated", fields: [relatedTransactionId], references: [id])
+  relatedBy            Transaction? @relation("TxnRelated")
+
+  failureReason String?
+  metadata      Json?
+  createdAt     DateTime            @default(now())
+
+  fraudAlerts   FraudAlert[]
+
+  @@index([accountId, createdAt])
+  @@index([category])
+  @@index([status])
+  @@index([channel])
+  @@index([createdAt])
+  @@map("transactions")
+}
+
+// ─── UPI extras: money requests & split bills ───────────────────────────────
+
+model MoneyRequest {
+  id          String           @id @default(uuid())
+  requesterId String
+  requester   User             @relation("RequestFrom", fields: [requesterId], references: [id], onDelete: Cascade)
+  payerUpiId  String
+  payerName   String?
+  amount      Decimal          @db.Decimal(14, 2)
+  note        String?
+  status      UpiRequestStatus @default(PENDING)
+  expiresAt   DateTime?
+  createdAt   DateTime         @default(now())
+
+  @@index([requesterId, status])
+  @@map("money_requests")
+}
+
+model SplitBill {
+  id           String                 @id @default(uuid())
+  creatorId    String
+  title        String
+  totalAmount  Decimal                @db.Decimal(14, 2)
+  status       SplitStatus            @default(PENDING)
+  createdAt    DateTime               @default(now())
+  participants SplitParticipant[]
+
+  @@index([creatorId])
+  @@map("split_bills")
+}
+
+model SplitParticipant {
+  id          String      @id @default(uuid())
+  splitBillId String
+  splitBill   SplitBill   @relation(fields: [splitBillId], references: [id], onDelete: Cascade)
+  name        String
+  upiId       String?
+  share       Decimal     @db.Decimal(14, 2)
+  isPaid      Boolean     @default(false)
+
+  @@index([splitBillId])
+  @@map("split_participants")
+}
+
+// ─── Cards ──────────────────────────────────────────────────────────────────
+
+model Card {
+  id            String      @id @default(uuid())
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accountId     String?
+  account       Account?    @relation(fields: [accountId], references: [id])
+  type          CardType
+  network       CardNetwork
+  status        CardStatus  @default(ACTIVE)
+
+  // Stored masked. Real PAN never persisted.
+  maskedNumber  String // e.g. **** **** **** 4242
+  last4         String
+  cardHolder    String
+  expiryMonth   Int
+  expiryYear    Int
+
+  // Credit-card specifics
+  creditLimit   Decimal?    @db.Decimal(14, 2)
+  availableCredit Decimal?  @db.Decimal(14, 2)
+  outstanding   Decimal?    @db.Decimal(14, 2)
+
+  // Controls
+  isFrozen          Boolean @default(false)
+  onlineEnabled     Boolean @default(true)
+  internationalEnabled Boolean @default(false)
+  contactlessEnabled   Boolean @default(true)
+  atmEnabled        Boolean @default(true)
+  dailyLimit        Decimal @db.Decimal(14, 2) @default(100000)
+  perTxnLimit       Decimal @db.Decimal(14, 2) @default(50000)
+
+  issuedAt      DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  cardTransactions CardTransaction[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("cards")
+}
+
+model CardTransaction {
+  id            String              @id @default(uuid())
+  cardId        String
+  card          Card                @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  amount        Decimal             @db.Decimal(14, 2)
+  currency      String              @default("INR")
+  merchantName  String
+  merchantCategory String
+  status        TransactionStatus   @default(SUCCESS)
+  isInternational Boolean           @default(false)
+  isOnline      Boolean             @default(true)
+  city          String?
+  declineReason String?
+  createdAt     DateTime            @default(now())
+
+  @@index([cardId, createdAt])
+  @@map("card_transactions")
+}
+
+// ─── Investments ────────────────────────────────────────────────────────────
+
+model Investment {
+  id            String           @id @default(uuid())
+  userId        String
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          InvestmentType
+  name          String // fund/stock/FD name
+  symbol        String? // ticker or folio
+  status        InvestmentStatus @default(ACTIVE)
+
+  investedAmount Decimal         @db.Decimal(14, 2)
+  currentValue   Decimal         @db.Decimal(14, 2)
+  units          Decimal?        @db.Decimal(18, 4)
+  nav            Decimal?        @db.Decimal(14, 4)
+  returnsAbs     Decimal         @db.Decimal(14, 2) @default(0)
+  returnsPct     Float           @default(0)
+
+  // SIP
+  sipAmount     Decimal?         @db.Decimal(14, 2)
+  sipFrequency  SipFrequency?
+  sipNextDate   DateTime?
+
+  // FD
+  interestRate  Float?
+  maturityDate  DateTime?
+  maturityValue Decimal?         @db.Decimal(14, 2)
+
+  startedAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+
+  holdings      InvestmentHolding[]
+
+  @@index([userId])
+  @@index([type])
+  @@map("investments")
+}
+
+// Individual lots / SIP installments / buy orders under an Investment
+model InvestmentHolding {
+  id            String     @id @default(uuid())
+  investmentId  String
+  investment    Investment @relation(fields: [investmentId], references: [id], onDelete: Cascade)
+  units         Decimal    @db.Decimal(18, 4)
+  navAtPurchase Decimal    @db.Decimal(14, 4)
+  amount        Decimal    @db.Decimal(14, 2)
+  purchasedAt   DateTime   @default(now())
+
+  @@index([investmentId])
+  @@map("investment_holdings")
+}
+
+// ─── Loans ──────────────────────────────────────────────────────────────────
+
+model Loan {
+  id            String     @id @default(uuid())
+  loanNumber    String     @unique
+  userId        String
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type          LoanType
+  status        LoanStatus @default(ACTIVE)
+
+  principal     Decimal    @db.Decimal(14, 2)
+  interestRate  Float // annual %
+  tenureMonths  Int
+  emiAmount     Decimal    @db.Decimal(14, 2)
+  outstanding   Decimal    @db.Decimal(14, 2)
+  totalPaid     Decimal    @db.Decimal(14, 2) @default(0)
+
+  disbursedAt   DateTime   @default(now())
+  nextDueDate   DateTime?
+  closedAt      DateTime?
+
+  payments      LoanPayment[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("loans")
+}
+
+model LoanPayment {
+  id            String    @id @default(uuid())
+  loanId        String
+  loan          Loan      @relation(fields: [loanId], references: [id], onDelete: Cascade)
+  installmentNo Int
+  dueDate       DateTime
+  amount        Decimal   @db.Decimal(14, 2)
+  principalPart Decimal   @db.Decimal(14, 2)
+  interestPart  Decimal   @db.Decimal(14, 2)
+  balanceAfter  Decimal   @db.Decimal(14, 2)
+  status        EmiStatus @default(UPCOMING)
+  paidAt        DateTime?
+
+  @@unique([loanId, installmentNo])
+  @@index([loanId, status])
+  @@map("loan_payments")
+}
+
+// ─── Rewards & referrals ────────────────────────────────────────────────────
+
+model RewardAccount {
+  id             String          @id @default(uuid())
+  userId         String          @unique
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pointsBalance  Int             @default(0)
+  lifetimePoints Int             @default(0)
+  cashbackEarned Decimal         @db.Decimal(14, 2) @default(0)
+  tier           MembershipTier  @default(SILVER)
+  referralCode   String          @unique
+  updatedAt      DateTime        @updatedAt
+
+  transactions   RewardTransaction[]
+
+  @@map("reward_accounts")
+}
+
+model RewardTransaction {
+  id              String        @id @default(uuid())
+  rewardAccountId String
+  rewardAccount   RewardAccount @relation(fields: [rewardAccountId], references: [id], onDelete: Cascade)
+  type            RewardType
+  points          Int           @default(0)
+  cashback        Decimal       @db.Decimal(14, 2) @default(0)
+  description     String
+  createdAt       DateTime      @default(now())
+
+  @@index([rewardAccountId, createdAt])
+  @@map("reward_transactions")
+}
+
+model Referral {
+  id          String         @id @default(uuid())
+  referrerId  String
+  referrer    User           @relation("Referrer", fields: [referrerId], references: [id], onDelete: Cascade)
+  refereeId   String?
+  referee     User?          @relation("Referee", fields: [refereeId], references: [id])
+  code        String
+  status      ReferralStatus @default(PENDING)
+  bonusPoints Int            @default(0)
+  createdAt   DateTime       @default(now())
+  completedAt DateTime?
+
+  @@index([referrerId])
+  @@map("referrals")
+}
+
+// ─── Budgeting ──────────────────────────────────────────────────────────────
+
+model Budget {
+  id          String              @id @default(uuid())
+  userId      String
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    TransactionCategory
+  month       String // YYYY-MM
+  limitAmount Decimal             @db.Decimal(14, 2)
+  spentAmount Decimal             @db.Decimal(14, 2) @default(0)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([userId, category, month])
+  @@index([userId, month])
+  @@map("budgets")
+}
+
+// ─── Notifications ──────────────────────────────────────────────────────────
+
+model Notification {
+  id        String              @id @default(uuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  channel   NotificationChannel @default(IN_APP)
+  title     String
+  body      String
+  isRead    Boolean             @default(false)
+  data      Json?
+  createdAt DateTime            @default(now())
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+// ─── Fraud ──────────────────────────────────────────────────────────────────
+
+model FraudAlert {
+  id            String       @id @default(uuid())
+  userId        String
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactionId String?
+  transaction   Transaction? @relation(fields: [transactionId], references: [id])
+  rule          FraudRule
+  riskLevel     RiskLevel
+  riskScore     Int // 0-100
+  status        FraudStatus  @default(OPEN)
+  reason        String
+  reviewedById  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([userId])
+  @@index([status])
+  @@index([riskLevel])
+  @@map("fraud_alerts")
+}
+
+// ─── Support ────────────────────────────────────────────────────────────────
+
+model SupportTicket {
+  id          String         @id @default(uuid())
+  ticketNo    String         @unique
+  userId      String
+  user        User           @relation("TicketOwner", fields: [userId], references: [id], onDelete: Cascade)
+  agentId     String?
+  agent       User?          @relation("TicketAgent", fields: [agentId], references: [id])
+  category    TicketCategory
+  priority    TicketPriority @default(MEDIUM)
+  status      TicketStatus   @default(OPEN)
+  subject     String
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  resolvedAt  DateTime?
+
+  messages    SupportMessage[]
+
+  @@index([status])
+  @@index([userId])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id         String        @id @default(uuid())
+  ticketId   String
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderType SenderType
+  senderId   String?
+  body       String
+  createdAt  DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("support_messages")
+}
+
+// ─── Devices, sessions, audit ───────────────────────────────────────────────
+
+model Device {
+  id          String         @id @default(uuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId    String // hardware/install id
+  name        String
+  platform    DevicePlatform
+  model       String?
+  osVersion   String?
+  pushToken   String?
+  isTrusted   Boolean        @default(false)
+  lastSeenAt  DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+
+  sessions    Session[]
+
+  @@unique([userId, deviceId])
+  @@index([userId])
+  @@map("devices")
+}
+
+model Session {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId        String?
+  device          Device?   @relation(fields: [deviceId], references: [id])
+  refreshTokenHash String
+  ipAddress       String?
+  userAgent       String?
+  city            String?
+  expiresAt       DateTime
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+  @@index([refreshTokenHash])
+  @@map("sessions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  actorRole  UserRole?
+  action     String // e.g. AUTH_LOGIN, CARD_FREEZE, KYC_APPROVE
+  entityType String?
+  entityId   String?
+  ipAddress  String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

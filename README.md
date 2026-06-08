@@ -1,97 +1,122 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# 🏦 NeoBank X
 
-# Getting Started
+> A portfolio-grade, **local-only** digital banking platform — React Native app,
+> NestJS API, PostgreSQL, an admin dashboard, an AI advisor, and rule-based fraud
+> detection. **No real banking, UPI, KYC, or payment APIs** — everything runs on
+> realistic, seeded mock data.
 
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
+It looks and behaves like a modern Indian neobank, but nothing leaves your
+machine. Built to showcase enterprise architecture, advanced React Native, and
+scalable backend design.
 
-## Step 1: Start Metro
+---
 
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
+## What's in the box
 
-To start the Metro dev server, run the following command from the root of your React Native project:
+| App | Stack | Location | Status |
+|-----|-------|----------|--------|
+| Customer mobile app | React Native · TS · React Navigation · React Query · Zustand · MMKV · RHF · Zod · FlashList | repo root + [`src/`](src/) | **auth + dashboard + transactions + cards + investments + loans** |
+| Backend API | NestJS · TS · Prisma · PostgreSQL · Redis (opt) | [`backend/`](backend/) | **runnable — 17 modules** (auth, accounts, transactions, payments, fraud, cards, loans, investments, rewards, budgets, kyc, support, ai, notifications, beneficiaries, admin) |
+| Admin dashboard | Next.js · TS · Tailwind · TanStack Query · Recharts | [`admin/`](admin/) | **runnable** (login, overview, users, fraud triage, KYC review) |
+| Design spec | — | [`docs/`](docs/) | **complete (14 sections)** |
 
-```sh
-# Using npm
-npm start
+📖 **Start with the spec:** [`docs/README.md`](docs/README.md) — product,
+architecture, schema, APIs, screens, fraud, AI, analytics, testing, roadmap.
 
-# OR using Yarn
-yarn start
+---
+
+## Quickstart — backend + data
+
+Prereqs: Node ≥ 20, and **either** Docker **or** a local PostgreSQL.
+
+```bash
+# 1) Local infra (Postgres + Redis)
+docker compose up -d
+#   …no Docker? Install Postgres (brew install postgresql@16), create a
+#   `neobankx` db + role, and point backend/.env DATABASE_URL at it.
+
+# 2) Backend
+cd backend
+cp .env.example .env
+npm install
+npm run prisma:generate
+npm run prisma:migrate        # create the schema
+npm run db:seed               # 100 users · 300 accounts · 5,000+ transactions …
+npm run dev                   # → http://localhost:4000/api/v1
+#   Swagger UI:                  http://localhost:4000/api/v1/docs
 ```
 
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+**Try it:**
+```bash
+curl -X POST http://localhost:4000/api/v1/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@neobankx.dev","password":"Password@123"}'
 ```
 
-### iOS
+**Demo logins** (password `Password@123`): `admin@neobankx.dev`,
+`support@neobankx.dev`, `ops@neobankx.dev`, `fraud@neobankx.dev`, + 96 seeded
+customers.
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
+---
 
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
+## Quickstart — mobile app
 
-```sh
-bundle install
+```bash
+# from the repo root
+npm install
+npm start                     # Metro
+npm run ios                   # or: npm run android
+```
+The mobile feature architecture lives under [`src/`](src/) (see
+[`src/README.md`](src/README.md)). The auth flow (Splash → Onboarding → Login/
+Signup) and the Dashboard are wired to the live API; native modules (MMKV,
+Reanimated, Gesture Handler, Vision Camera) need a `pod install` + rebuild to run
+on device/simulator.
+
+---
+
+## Quickstart — admin dashboard
+
+```bash
+cd admin
+cp .env.local.example .env.local
+npm install
+npm run dev                   # → http://localhost:3000  (sign in as admin@neobankx.dev)
+```
+Staff-only console (login guard + role-gated APIs). Includes a live KPI overview
+(charted) and a searchable users table; other modules are stubbed routes.
+
+---
+
+## Highlights
+
+- **24-model Prisma schema** with enums, indexes, relations, and an amortized
+  loan schedule generator.
+- **Deterministic, idempotent seeder** — same data every run; great for demos
+  and tests.
+- **Auth done right** — JWT access + rotating refresh tokens persisted as
+  revocable sessions, role-based guards, audit logging.
+- **Consistent API envelopes**, global validation, Swagger on every endpoint.
+- **Transactional payments** — transfer/UPI moves money atomically
+  (`prisma.$transaction`), runs the fraud engine inline, holds risky payments, and
+  emits notifications.
+- **Rule-based, explainable fraud engine** and a **deterministic AI advisor**
+  grounded in real ledger aggregates (no API keys, runs offline).
+- **Three real tiers** — RN app, NestJS API, and a Next.js staff console all
+  typecheck/build clean today.
+
+## Repository layout
+
+```
+NeoBankX/
+├── App.tsx, index.js, android/, ios/   # React Native shell
+├── src/                                # mobile feature architecture
+├── backend/                            # NestJS API + Prisma + seed
+├── admin/                              # Next.js dashboard (planned)
+├── docs/                               # 14-section design spec
+└── docker-compose.yml                  # Postgres + Redis
 ```
 
-Then, and every time you update your native dependencies, run:
+## License
 
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
-npm run ios
-
-# OR using Yarn
-yarn ios
-```
-
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
-
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
-
-## Step 3: Modify your app
-
-Now that you have successfully run the app, let's make changes!
-
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
-
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
-
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
-
-## Congratulations! :tada:
-
-You've successfully run and modified your React Native App. :partying_face:
-
-### Now what?
-
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
-
-# Troubleshooting
-
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
-
-# Learn More
-
-To learn more about React Native, take a look at the following resources:
-
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+MIT — for educational/portfolio use. Not a real bank. 🙂

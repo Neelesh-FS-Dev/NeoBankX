@@ -1,0 +1,35 @@
+# NeoBank X — local infra (PostgreSQL + Redis).
+# Usage:  docker compose up -d
+# If you don't have Docker, install Postgres locally (e.g. `brew install postgresql@16`)
+# and create a `neobankx` database + role, then point DATABASE_URL at it.
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: neobankx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: neobankx
+      POSTGRES_PASSWORD: neobankx
+      POSTGRES_DB: neobankx
+    ports:
+      - "5432:5432"
+    volumes:
+      - neobankx_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U neobankx"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: neobankx-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - neobankx_redis:/data
+
+volumes:
+  neobankx_pg:
+  neobankx_redis:
